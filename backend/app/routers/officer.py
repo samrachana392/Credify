@@ -1,10 +1,11 @@
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..core.database import db_get, db_update
 from ..core.dependencies import officer
-from ..schemas import ReviewIn
+from ..schemas import FinancingApplicationDecisionIn, ReviewIn
 
 router = APIRouter()
 
@@ -87,3 +88,39 @@ async def officer_application(application_id: str, user: dict[str, Any] = Depend
         "identity_documents": identity_documents,
         "assessment": assessments[0] if assessments else None,
     }
+
+@router.post("/api/officer/applications/{application_id}/review")
+async def review_application(
+    application_id: str,
+    payload: FinancingApplicationDecisionIn,
+    user: dict[str, Any] = Depends(officer),
+) -> dict[str, Any]:
+    applications = await db_get("loan_applications", {"id": f"eq.{application_id}"})
+    if not applications:
+        raise HTTPException(status_code=404, detail="Financing request not found")
+
+    assessments = await db_get(
+        "agent_assessments",
+        {
+            "application_id": f"eq.{application_id}",
+            "order": "created_at.desc",
+            "limit": "1",
+        },
+    )
+    if not assessments or assessments[0].get("status") != "completed":
+        raise HTTPException(
+            status_code=409,
+            detail="A completed assessment is required before recording a financing decision.",
+        )
+
+    return await db_update(
+        "loan_applications",
+        "id",
+        application_id,
+        {
+            "status": payload.status,
+            "decision_reason": payload.reason,
+            "reviewed_by": user["id"],
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+        },
+    )

@@ -1,6 +1,6 @@
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 class ProfileIn(BaseModel):
     full_name: Optional[str] = None
@@ -56,3 +56,15 @@ class FinancingApplicationIn(BaseModel):
     requested_tenure_months: int = Field(gt=0)
     additional_information: Optional[str] = None
     selected_collateral_asset_ids: list[str] = Field(default_factory=list)
+
+class FinancingApplicationDecisionIn(BaseModel):
+    status: Literal["Approved", "Rejected", "Information Requested"]
+    reason: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def require_nonblank_reason(cls, value: str) -> str:
+        reason = value.strip()
+        if not reason:
+            raise ValueError("A reason is required for every application decision.")
+        return reason
