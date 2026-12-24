@@ -1,0 +1,46 @@
+# Environment files: keep real credentials out; track safe templates.
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+
+# Node and frontend build output
+node_modules/
+dist/
+.vite/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Local data and uploaded evidence
+backend/uploads/
+backend/storage/
+local-data/
+private-data/
+
+# Large or executable model artifacts; use a model registry or Git LFS if needed.
+*.joblib
+*.pkl
+*.pickle
+*.gguf
+
+# Local tooling and operating-system files
+.ollama/
+.idea/
+.DS_Store
+Thumbs.db
