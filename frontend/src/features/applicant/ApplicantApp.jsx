@@ -47,12 +47,14 @@ export function ApplicantApp({ user, signOut }) {
   const refreshStatuses = React.useCallback(async () => {
     setRefreshingStatus(true);
     try {
-      const [kycResponse, financialResponse] = await Promise.all([
+      const [kycResponse, financialResponse, applicationResponse] = await Promise.all([
         api.get("/api/kyc"),
         api.get("/api/financial-profile"),
+        api.get("/api/loan-applications"),
       ]);
       setKyc(kycResponse.data);
       setFinancial(financialResponse.data);
+      setApplications(applicationResponse.data);
       setLoadError("");
     } catch (error) {
       setLoadError(error.response?.data?.detail || error.message || "Unable to refresh review status.");
