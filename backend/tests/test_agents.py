@@ -1,6 +1,8 @@
+import csv
 import json
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from app.agents import (
@@ -15,6 +17,7 @@ from app.agents import (
     parse_bank_statement_csv,
     run_assessment,
 )
+from app.credit_model import FEATURE_COLUMNS as CREDIT_MODEL_FEATURES
 
 
 class MockOllamaResponse:
@@ -143,6 +146,68 @@ class BankStatementCsvTests(unittest.TestCase):
         self.assertEqual(compliance["status"], "completed")
         self.assertTrue(compliance["flags"])
         self.assertEqual(decision["status"], "manual_review_required")
+
+    def test_synthetic_xgboost_prediction_is_explicitly_demo_only(self):
+        income = {
+            "status": "completed",
+            "likely_income_total": "360000.00",
+            "observed_month_count": 6,
+        }
+        with patch("app.agents.predict_synthetic_cashflow_stress", return_value=0.21) as predict:
+            result = credit_scoring_agent(
+                {
+                    "average_monthly_income": 60000,
+                    "monthly_household_expenses": 24000,
+                    "existing_monthly_loan_installments": 6000,
+                    "savings_balance": 30000,
+                    "income_history_months": 24,
+                },
+                income,
+            )
+
+        self.assertEqual(result["status"], "simulated")
+        self.assertTrue(result["simulation"])
+        self.assertEqual(result["score"], 79)
+        self.assertEqual(result["synthetic_cashflow_stress_probability"], 0.21)
+        self.assertIn("not a calibrated credit score", result["summary"])
+        self.assertEqual(predict.call_args.args[0]["csv_likely_income_per_observed_month"], 60000.0)
+        self.assertEqual(predict.call_args.args[0]["observed_month_count"], 6.0)
+
+    def test_bundled_synthetic_model_scores_when_statement_data_is_present(self):
+        with patch.dict(os.environ, {"CREDIFY_XGBOOST_MODEL_PATH": ""}, clear=False):
+            result = credit_scoring_agent(
+                {
+                    "average_monthly_income": 60000,
+                    "monthly_household_expenses": 25000,
+                    "existing_monthly_loan_installments": 5000,
+                    "savings_balance": 30000,
+                    "income_history_months": 36,
+                },
+                {
+                    "status": "completed",
+                    "likely_income_total": "300000.00",
+                    "observed_month_count": 6,
+                },
+            )
+
+        self.assertEqual(result["status"], "simulated")
+        self.assertTrue(result["simulation"])
+        self.assertIsInstance(result["score"], int)
+        self.assertGreaterEqual(result["score"], 0)
+        self.assertLessEqual(result["score"], 100)
+
+    def test_synthetic_dataset_schema_matches_credit_scoring_model(self):
+        dataset_path = Path(__file__).resolve().parents[2] / "dataset" / "synthetic_credit_training.csv"
+        with dataset_path.open(newline="", encoding="utf-8") as file:
+            reader = csv.DictReader(file)
+            self.assertEqual(
+                reader.fieldnames,
+                [*CREDIT_MODEL_FEATURES, "synthetic_cashflow_stress_label"],
+            )
+            rows = list(reader)
+
+        self.assertEqual(len(rows), 5000)
+        self.assertEqual({row["synthetic_cashflow_stress_label"] for row in rows}, {"0", "1"})
 
     def test_langgraph_contains_all_five_agent_nodes(self):
         nodes = assessment_graph.get_graph().nodes
