@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   BarChart3,
   CheckCircle2,
   Circle,
@@ -341,18 +342,19 @@ function AgentDetail({ agent, result, execution, assessment }) {
   else content = <DecisionDetail result={result} />;
 
   return <div className="assessment-detail-panel">
-    {result.llm_summary && <details className="assessment-disclosure">
-      <summary>Read generated agent summary</summary>
-      <div className="assessment-disclosure-body">
-        <p className="assessment-detail-summary">{result.llm_summary}</p>
-        {assessment?.results?.summary_generation?.model && <span className="assessment-summary-model">Local summary · {assessment.results.summary_generation.model}</span>}
-      </div>
-    </details>}
     {content}
+    <details className="assessment-disclosure assessment-raw-output">
+      <summary>View complete agent output</summary>
+      <pre>{JSON.stringify(result, null, 2)}</pre>
+    </details>
+    {result.llm_summary && <div className="assessment-agent-summary">
+      <div className="assessment-summary-heading"><Info size={14} />Agent summary</div>
+      <p className="assessment-detail-summary">{result.llm_summary}</p>
+    </div>}
   </div>;
 }
 
-function PipelineStatusIcon({ state }) {
+function AgentStatusIcon({ state }) {
   if (state === "completed") return <CheckCircle2 size={17} />;
   if (state === "running") return <Loader2 size={17} className="assessment-spin" />;
   if (state === "failed") return <AlertTriangle size={17} />;
@@ -406,19 +408,18 @@ function AssessmentOverview({ results, assessment }) {
       <span>{[...new Set(pendingVerification)].join(" · ")}</span>
     </div>}
     {assessment?.results?.summary_generation?.status === "completed" && assessment.results.summary_generation.overall_summary && (
-      <details className="assessment-disclosure assessment-overview-disclosure">
-        <summary>Read full assessment summary</summary>
-        <div className="assessment-disclosure-body">
-          <p className="assessment-detail-summary">{assessment.results.summary_generation.overall_summary}</p>
+      <div className="assessment-local-summary">
+        <div className="assessment-summary-heading"><Info size={14} />Full assessment summary
           {assessment.results.summary_generation.model && <span className="assessment-summary-model">Local summary · {assessment.results.summary_generation.model}</span>}
         </div>
-      </details>
+        <p>{assessment.results.summary_generation.overall_summary}</p>
+      </div>
     )}
     {assessment?.results?.summary_generation?.status === "unavailable" && (
-      <details className="assessment-disclosure assessment-overview-disclosure">
-        <summary>Assessment summary unavailable</summary>
-        <p className="assessment-muted assessment-disclosure-body">{assessment.results.summary_generation.error_summary || "No summary returned."}</p>
-      </details>
+      <div className="assessment-summary-unavailable">
+        <AlertTriangle size={15} />
+        <span><strong>Assessment summary unavailable</strong>{assessment.results.summary_generation.error_summary || "No summary returned."}</span>
+      </div>
     )}
   </section>;
 }
@@ -594,61 +595,52 @@ export function AssessmentPage({ applicationId, user, signOut, nav, onNavigateDa
               </div>
             )}
 
-        <section className="assessment-pipeline-section">
-          <div className="assessment-section-head">
-            <div><p className="assessment-kicker">Execution</p><h2>Agent pipeline</h2></div>
-            <span className="assessment-progress-count">{doneCount} of {agentList.length} results received</span>
+        <section className="assessment-agent-board" aria-label="Agent results">
+          <div className="assessment-agent-board-heading">
+            <div className="assessment-section-head">
+              <div><p className="assessment-kicker">Execution</p><h2>Choose an agent to explore its results</h2></div>
+              <span className="assessment-progress-count">{doneCount} of {agentList.length} results received</span>
+            </div>
           </div>
-          <div className="assessment-pipeline">
+          <div className="assessment-agent-cards">
             {agentList.map((agent, index) => {
               const result = results[agent.key];
               const execution = agentStatus(agent, index, results, assessment);
               const Icon = agent.icon;
-              return <button type="button" key={agent.key} onClick={() => setSelectedAgent(agent.key)} aria-pressed={selectedAgent === agent.key} className={`assessment-pipeline-step ${selectedAgent === agent.key ? "is-selected" : ""}`}>
-                <span className={`assessment-pipeline-icon assessment-state-${execution.state}`}><Icon size={17} /><span className="assessment-pipeline-indicator"><PipelineStatusIcon state={execution.state} /></span></span>
-                <span className="assessment-pipeline-copy"><strong>{agent.title}</strong><span>{execution.label}</span></span>
+              const isSelected = selectedAgent === agent.key;
+              return <button
+                type="button"
+                key={agent.key}
+                onClick={() => setSelectedAgent(agent.key)}
+                aria-pressed={isSelected}
+                className={`assessment-agent-card ${isSelected ? "is-selected" : ""} assessment-agent-card-${execution.state}`}
+              >
+                <span className={`assessment-agent-card-icon assessment-state-${execution.state}`}><Icon size={19} /><span className="assessment-agent-card-status"><AgentStatusIcon state={execution.state} /></span></span>
+                <span className="assessment-agent-card-content">
+                  <span className="assessment-agent-card-topline">
+                    <span className="assessment-agent-name">{agent.title}</span>
+                    {hasWarning(agent.key, result) && <AlertTriangle className="assessment-warning-icon" size={15} aria-label="Review indicator" />}
+                  </span>
+                  <span className="assessment-agent-description">{conciseSummary(agent.key, result, execution)}</span>
+                  <span className="assessment-agent-card-footer"><StatusBadge state={execution.state}>{execution.state === "running" ? "Running now" : execution.label}</StatusBadge><span>View output <ArrowRight size={12} /></span></span>
+                </span>
               </button>;
             })}
           </div>
         </section>
 
-        <AssessmentOverview results={results} assessment={assessment} />
-
-        <section className="assessment-workspace" aria-label="Agent results workspace">
-          <div className="assessment-navigation">
-            <div className="assessment-section-head">
-              <div><p className="assessment-kicker">Review workbench</p><h2>Agent results</h2></div>
-              <span className="assessment-count-badge">{agentList.length}</span>
-            </div>
-            <nav aria-label="Select agent" className="assessment-agent-list">
-              {agentList.map((agent, index) => {
-                const result = results[agent.key];
-                const execution = agentStatus(agent, index, results, assessment);
-                const Icon = agent.icon;
-                const selectedAgentItem = selectedAgent === agent.key;
-                return <button type="button" key={agent.key} onClick={() => setSelectedAgent(agent.key)} aria-pressed={selectedAgentItem} className={`assessment-agent-item ${selectedAgentItem ? "is-selected" : ""}`}>
-                  <span className={`assessment-agent-icon assessment-state-${execution.state}`}><Icon size={17} /></span>
-                  <span className="assessment-agent-copy">
-                    <span className="assessment-agent-name">{agent.title}</span>
-                    <span className="assessment-agent-description">{conciseSummary(agent.key, result, execution)}</span>
-                    <span className="assessment-agent-meta"><StatusBadge state={execution.state}>{execution.label}</StatusBadge></span>
-                  </span>
-                  {hasWarning(agent.key, result) && <AlertTriangle className="assessment-warning-icon" size={15} aria-label="Review indicator" />}
-                </button>;
-              })}
-            </nav>
-          </div>
-          <section aria-live="polite" aria-label={`${selected.title} full result`} className="assessment-details">
+        <section aria-live="polite" aria-label={`${selected.title} full result`} className="assessment-details">
             <div className="assessment-details-header">
               <div className="assessment-details-title">
                 <span className={`assessment-agent-icon assessment-state-${selectedExecution.state}`}><selected.icon size={18} /></span>
-                <div><p className="assessment-kicker">Agent detail</p><h3>{selected.title}</h3></div>
+                <div><p className="assessment-kicker">Complete agent output</p><h3>{selected.title}</h3></div>
               </div>
               <StatusBadge state={selectedExecution.state}>{selectedExecution.label}</StatusBadge>
             </div>
             <AgentDetail agent={selected} result={results[selected.key]} execution={selectedExecution} assessment={assessment} />
-          </section>
         </section>
+
+        <AssessmentOverview results={results} assessment={assessment} />
 
         <section className="assessment-decision" ref={decisionSectionRef} tabIndex={-1} aria-labelledby="financing-outcome-title">
           <div className="assessment-decision-heading">
