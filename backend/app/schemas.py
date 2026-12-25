@@ -68,3 +68,18 @@ class FinancingApplicationDecisionIn(BaseModel):
         if not reason:
             raise ValueError("A reason is required for every application decision.")
         return reason
+
+
+class ClarifyChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=1500)
+    selected_agent: Optional[
+        Literal["document", "income", "credit_scoring", "compliance", "decision"]
+    ] = None
+
+    @field_validator("message")
+    @classmethod
+    def require_nonblank_message(cls, value: str) -> str:
+        message = value.strip()
+        if not message:
+            raise ValueError("Enter a question for Clarify.")
+        return message
