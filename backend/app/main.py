@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .core.config import FRONTEND_URL
-from .routers import applications, assessments, documents, financial, identity, officer
+from .routers import applications, assessments, clarify, documents, financial, identity, officer
 
 app = FastAPI(title="Credify API", version="1.0.0")
 app.add_middleware(
@@ -30,3 +30,4 @@ app.include_router(financial.router)
 app.include_router(applications.router)
 app.include_router(assessments.router)
 app.include_router(officer.router)
+app.include_router(clarify.router)
