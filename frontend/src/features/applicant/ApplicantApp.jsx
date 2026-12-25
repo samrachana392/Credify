@@ -7,6 +7,7 @@ import { KycPage, FinancialProfilePage, IncomeSourcesPage } from './ProfilePages
 import { AssetsPage } from './AssetsPage.jsx';
 import { DocumentsPage, ReviewPage } from './DocumentsPage.jsx';
 import { FinancingPage } from './FinancingPage.jsx';
+import { ClarifyChat } from '../officer/ClarifyChat.jsx';
 
 export function ApplicantApp({ user, signOut }) {
   const [active, setActive] = React.useState("overview");
@@ -93,5 +94,6 @@ export function ApplicantApp({ user, signOut }) {
     </div>}
     {!loading && <ApplicantStepper kyc={kyc} financial={financial} documents={documents} assets={assets} applications={applications} active={active} setActive={setActive} onRefresh={refreshStatuses} refreshing={refreshingStatus} />}
     {content}
+    <ClarifyChat audience="applicant" />
   </AppShell>;
 }
