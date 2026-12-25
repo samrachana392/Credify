@@ -20,10 +20,11 @@ Credify is a pre-agentic fintech application for collecting, reviewing, and pres
 
 The backend reads Supabase credentials from `backend/.env`.
 Assessment summaries use a local Ollama model. Start Ollama with `ollama serve` and configure `OLLAMA_MODEL` in `backend/.env` (default: `qwen3:1.7b`). The backend only accepts Ollama URLs on the local loopback interface.
+The applicant and officer pages include Clarify, an NVIDIA-powered guide to Credify. Set `NVIDIA_API_KEY` in `backend/.env` to enable it. Officer Clarify answers general project questions and does not receive assessment results. Applicant Clarify can explain the signed-in applicant's KYC, financial-profile, and financing-request statuses; only those status labels and the applicant's question are sent to NVIDIA, not identity details or financial amounts. Avoid entering personal identifiers or financial details in either chat.
 
 The backend API is organized under `backend/app/` by shared core services, schemas, and route groups. The frontend keeps the Vite entry point in `frontend/src/main.jsx`, with applicant and bank-officer screens under `frontend/src/features/`.
 
-Applicants should upload bank statement CSVs under Documents → Financial evidence before submitting a financing request; the request uses an immutable financial snapshot. Starting an assessment opens a dedicated officer page that shows agent progress and results as they finish, with selectable agent details and a local Ollama-generated summary. LangGraph orchestrates the five agents, and lifecycle events are logged in the backend terminal. Document checks remain simulated, and the XGBoost score remains unavailable until a validated model is configured.
+Applicants should upload bank statement CSVs under Documents → Financial evidence before submitting a financing request; the request uses an immutable financial snapshot. Starting an assessment opens a dedicated officer page that shows agent progress and results as they finish, with selectable agent details and a local Ollama-generated summary. LangGraph orchestrates the five agents, and lifecycle events are logged in the backend terminal. Document checks remain simulated. The score agent loads a bundled, synthetic-only XGBoost demo model when statement data is available; results are marked demo-only and must not be used for lending decisions. A reproducible dataset and trainer are available in `dataset/`; see `dataset/README.md` for feature compatibility and setup.
 
 To provision a bank officer, update the profile after the user registers:
 ```sql
