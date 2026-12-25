@@ -19,6 +19,7 @@ from langgraph.graph import END, START, StateGraph
 
 from .core.config import SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL
 from .core.database import db_get, db_update
+from .credit_model import FEATURE_COLUMNS as CREDIT_MODEL_FEATURES, predict_synthetic_cashflow_stress
 
 logger = logging.getLogger("uvicorn.error")
 ASSESSMENT_AGENT_KEYS = (
@@ -341,21 +342,45 @@ def credit_scoring_agent(
     months = max(int(income_result.get("observed_month_count") or 0), 1)
     observed_monthly_income = csv_income / months
     available_after_obligations = declared_income - expenses - loan_installments
-    return {
+    indicators = {
+        "declared_average_monthly_income": str(declared_income.quantize(Decimal("0.01"))),
+        "csv_likely_income_per_observed_month": str(observed_monthly_income.quantize(Decimal("0.01"))),
+        "monthly_household_expenses": str(expenses.quantize(Decimal("0.01"))),
+        "existing_monthly_loan_installments": str(loan_installments.quantize(Decimal("0.01"))),
+        "declared_income_after_expenses_and_existing_installments": str(available_after_obligations.quantize(Decimal("0.01"))),
+        "savings_balance": str(Decimal(str(financial_profile.get("savings_balance") or 0)).quantize(Decimal("0.01"))),
+        "income_history_months": financial_profile.get("income_history_months", 0),
+        "observed_month_count": int(income_result.get("observed_month_count") or 0),
+    }
+    model_features = {name: float(indicators[name]) for name in CREDIT_MODEL_FEATURES}
+    simulated_stress_probability = predict_synthetic_cashflow_stress(model_features)
+    has_statement_data = income_result.get("status") != "no_data" and indicators["observed_month_count"] > 0
+    result = {
         "status": "not_calibrated",
         "model": "XGBoost",
         "score": None,
         "summary": "No validated XGBoost model is configured; no credit-risk score was produced.",
-        "indicators": {
-            "declared_average_monthly_income": str(declared_income.quantize(Decimal("0.01"))),
-            "csv_likely_income_per_observed_month": str(observed_monthly_income.quantize(Decimal("0.01"))),
-            "monthly_household_expenses": str(expenses.quantize(Decimal("0.01"))),
-            "existing_monthly_loan_installments": str(loan_installments.quantize(Decimal("0.01"))),
-            "declared_income_after_expenses_and_existing_installments": str(available_after_obligations.quantize(Decimal("0.01"))),
-            "savings_balance": str(Decimal(str(financial_profile.get("savings_balance") or 0)).quantize(Decimal("0.01"))),
-            "income_history_months": financial_profile.get("income_history_months", 0),
-        },
+        "indicators": indicators,
     }
+    if simulated_stress_probability is None:
+        return result
+    if not has_statement_data:
+        result["summary"] = "Synthetic XGBoost model is configured, but statement data is missing; no demo score was produced."
+        return result
+
+    result.update({
+        "status": "simulated",
+        "simulation": True,
+        "score": round((1 - simulated_stress_probability) * 100),
+        "synthetic_cashflow_stress_probability": round(simulated_stress_probability, 4),
+        "model": "XGBoost · synthetic-only training",
+        "summary": (
+            "Demo-only output trained on heuristic-generated synthetic labels. "
+            "This is not a calibrated credit score or an estimate of real repayment "
+            "behavior, and must not be used for lending decisions."
+        ),
+    })
+    return result
 
 
 def compliance_agent(
