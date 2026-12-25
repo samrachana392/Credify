@@ -1,5 +1,7 @@
 # Credify
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Credify is a pre-agentic fintech application for collecting, reviewing, and preserving alternative financial information for Nepal.
 
 ## Setup
@@ -30,3 +32,7 @@ To provision a bank officer, update the profile after the user registers:
 ```sql
 update public.profiles set role = 'bank_officer' where email = 'officer@example.com';
 ```
+
+## License
+
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
